@@ -68,6 +68,9 @@
 </head>
 <body>
 
+  <!-- beam debug line (v3) -->
+  <div id="beamDbg" style="position:fixed;top:4px;left:4px;z-index:10000;font-size:10px;color:#0ff;background:rgba(0,0,0,.6);padding:2px 6px;border-radius:6px"></div>
+
   <!-- Loading Screen -->
   <div id="loadingOverlay">
     <div class="spinner"></div>
@@ -248,9 +251,141 @@
       </a-entity>
     </a-nft>
 
+    <!-- ══════════════ ELECTRIC BEAM ══════════════
+         Appears between the two holograms while both markers are visible and
+         closer than 'threshold' (metres). unitsPerMetre = c from Eq. (1).
+         offset lifts both end points to the height of the glowing sphere/cylinder. -->
+    <a-entity id="beam"
+      electric-beam="from: #markerWalle; to: #markerRon;
+                     threshold: 0.40; unitsPerMetre: 4085; offset: 0 70 0">
+    </a-entity>
+
     <a-entity camera></a-entity>
 
   </a-scene>
+
+  <script>
+/* electric-beam: shows an animated lightning beam (GLSL shader) between two
+   tracked markers while both are visible and closer than `threshold`. */
+AFRAME.registerComponent('electric-beam', {
+  schema: {
+    from:         { type: 'selector' },        // first marker entity
+    to:           { type: 'selector' },        // second marker entity
+    threshold:    { default: 2.0 },            // trigger distance in metres
+    width:        { default: 0 },              // beam width in scene units; 0 = 25% of beam length
+    color:        { type: 'color', default: '#44ddff' },
+    unitsPerMetre:{ default: 1 },              // Phase 1: 1, Phase 2 (NFT): 4085
+    offset:       { type: 'vec3' }             // beam end point relative to each marker (e.g. model height)
+  },
+
+  init: function () {
+    const THREE = AFRAME.THREE;
+    this.visible = { a: false, b: false };
+    this.active = false;
+    this.p1 = new THREE.Vector3(); this.p2 = new THREE.Vector3();
+    this.dir = new THREE.Vector3(); this.X = new THREE.Vector3(1, 0, 0);
+
+    const d = this.data;
+    d.from.addEventListener('markerFound', () => { this.visible.a = true; });
+    d.from.addEventListener('markerLost',  () => { this.visible.a = false; });
+    d.to.addEventListener('markerFound',   () => { this.visible.b = true; });
+    d.to.addEventListener('markerLost',    () => { this.visible.b = false; });
+
+    this.material = new THREE.ShaderMaterial({
+      uniforms: {
+        uTime:     { value: 0 },
+        uStrength: { value: 0 },
+        uColor:    { value: new THREE.Color(d.color) }
+      },
+      vertexShader: `
+        varying vec2 vUv;
+        void main() {
+          vUv = uv;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        }`,
+      fragmentShader: `
+        varying vec2 vUv;
+        uniform float uTime, uStrength;
+        uniform vec3 uColor;
+        float hash(float n) { return fract(sin(n) * 43758.5453); }
+        float noise(float x) {
+          float i = floor(x), f = fract(x);
+          f = f * f * (3.0 - 2.0 * f);
+          return mix(hash(i), hash(i + 1.0), f);
+        }
+        float fbm(float x) {
+          float v = 0.0, a = 0.5;
+          for (int i = 0; i < 4; i++) { v += a * noise(x); x *= 2.0; a *= 0.5; }
+          return v;
+        }
+        void main() {
+          float x = vUv.x;                    // 0..1 along the beam
+          float y = (vUv.y - 0.5) * 2.0;      // -1..1 across the beam
+          float env = sin(3.14159 * x);       // pin both ends to the markers
+          float t = uTime * 8.0;
+          float j1 = (fbm(x * 14.0 + t)        - 0.5) * 1.2 * env;
+          float j2 = (fbm(x * 22.0 - t * 1.3 + 7.0) - 0.5) * 1.6 * env;
+          float d1 = abs(y - j1), d2 = abs(y - j2);
+          float core = exp(-d1 * 28.0) + 0.5 * exp(-d2 * 36.0);
+          float glow = 0.6 * exp(-d1 * 5.0) + 0.3 * exp(-d2 * 6.0);
+          float flicker = 0.8 + 0.2 * noise(t * 3.0);
+          float ends = smoothstep(0.0, 0.05, x) * smoothstep(1.0, 0.95, x);
+          vec3 col = uColor * glow + vec3(1.0) * core;
+          float a = clamp((core + glow) * flicker * ends * uStrength, 0.0, 1.0);
+          gl_FragColor = vec4(col * flicker * uStrength, a);
+        }`,
+      transparent: true,
+      depthWrite: false,
+      depthTest: false,
+      blending: THREE.AdditiveBlending,
+      side: THREE.DoubleSide
+    });
+
+    // two crossed quads so the beam is visible from every viewing angle
+    this.group = new THREE.Group();
+    const geo = new THREE.PlaneGeometry(1, 1);
+    const m1 = new THREE.Mesh(geo, this.material);
+    const m2 = new THREE.Mesh(geo, this.material);
+    m2.rotation.x = Math.PI / 2;
+    [m1, m2].forEach(m => { m.renderOrder = 999; m.frustumCulled = false; });
+    this.group.add(m1, m2);
+    this.group.visible = false;
+    this.el.object3D.add(this.group);
+  },
+
+  tick: function (time) {
+    const d = this.data;
+    let show = false, dist = 0;
+    if (this.visible.a && this.visible.b) {
+      this.o = this.o || new AFRAME.THREE.Vector3();
+      this.o.set(d.offset.x, d.offset.y, d.offset.z);
+      this.p1.copy(this.o).applyQuaternion(d.from.object3D.quaternion).add(d.from.object3D.position);
+      this.p2.copy(this.o).applyQuaternion(d.to.object3D.quaternion).add(d.to.object3D.position);
+      dist = this.p1.distanceTo(this.p2);
+      show = dist / d.unitsPerMetre < d.threshold;
+    }
+    if (show !== this.active) {
+      this.active = show;
+      this.el.emit(show ? 'beam-on' : 'beam-off');
+    }
+    this.group.visible = show;
+    this.dbg = { a: this.visible.a, b: this.visible.b, m: dist / d.unitsPerMetre, on: show };
+    if (!show) return;
+
+    this.dir.subVectors(this.p2, this.p1);
+    this.group.position.addVectors(this.p1, this.p2).multiplyScalar(0.5);
+    this.group.quaternion.setFromUnitVectors(this.X, this.dir.normalize());
+    const w = d.width > 0 ? d.width : dist * 0.25;
+    this.group.scale.set(dist, w, w);
+
+    // stronger the closer the markers are
+    const closeness = 1 - (dist / d.unitsPerMetre) / d.threshold;
+    this.material.uniforms.uStrength.value = 0.4 + 0.6 * closeness;
+    this.material.uniforms.uTime.value = time / 1000;
+  }
+});
+
+  </script>
 
   <script>
     // ── Screen tap interaction ─────────────────────────────────
@@ -378,6 +513,23 @@
     }
 
     setInterval(updateDistance, 100);
+
+    // ── Beam debug line ────────────────────────────────────────
+    setInterval(() => {
+      const c = document.getElementById('beam').components['electric-beam'];
+      const el = document.getElementById('beamDbg');
+      if (!c) { el.textContent = 'beam v3: component NOT loaded'; return; }
+      const d = c.dbg;
+      el.textContent = d
+        ? 'beam v3 | WALL-E ' + (d.a?'✓':'✗') + ' RON ' + (d.b?'✓':'✗') +
+          ' | ' + d.m.toFixed(3) + ' m | beam ' + (d.on?'ON':'off')
+        : 'beam v3: waiting';
+    }, 200);
+
+    // ── Electric beam feedback ─────────────────────────────────
+    const beamEl = document.getElementById('beam');
+    beamEl.addEventListener('beam-on',  () => { distHint.textContent = '⚡ electric beam active'; });
+    beamEl.addEventListener('beam-off', () => { distHint.textContent = 'between markers'; });
   </script>
 </body>
 </html>
