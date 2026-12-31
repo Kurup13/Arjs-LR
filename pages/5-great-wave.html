@@ -18,8 +18,8 @@
   <div id="bar" class="box"><button id="start" disabled>Start</button><button id="save">Save CSV</button></div>
 
   <a-scene embedded vr-mode-ui="enabled: false"
-    arjs="sourceType: webcam; debugUIEnabled: false; trackingMethod: best; sourceWidth: 1280; sourceHeight: 960; displayWidth: 1280; displayHeight: 960;"
-    renderer="antialias: true;">
+    arjs="sourceType: webcam; debugUIEnabled: false; trackingMethod: best;"
+    renderer="logarithmicDepthBuffer: true; antialias: true;">
     <a-nft id="marker" type="nft" url="https://kurup13.github.io/Arjs-LR/markers/nft/great-wave" emitevents="true" smooth="false"></a-nft>
     <a-entity camera></a-entity>
   </a-scene>
