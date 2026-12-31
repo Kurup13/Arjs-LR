@@ -2,16 +2,15 @@
 <html>
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>AR Great Wave</title>
   <script src="https://aframe.io/releases/1.4.0/aframe.min.js"></script>
   <script src="https://raw.githack.com/AR-js-org/AR.js/master/aframe/build/aframe-ar-nft.js"></script>
   <style>
-    body { margin:0; overflow:hidden; font:13px monospace; }
-    .box { position:fixed; z-index:1000; color:#fff; background:rgba(0,0,0,.75); border-radius:8px; padding:8px 12px; }
-    #card { top:10px; left:10px; right:10px; text-align:center; white-space:pre-line; }
-    #bar { bottom:14px; left:50%; transform:translateX(-50%); white-space:nowrap; }
-    button { font:14px monospace; padding:8px 14px; margin:0 4px; }
+    body { margin:0; overflow:hidden; font:2.8vw monospace; }
+    .box { position:fixed; z-index:1000; color:#fff; background:rgba(0,0,0,.75); border-radius:1.5vw; padding:2vw 3vw; }
+    #card { top:2vw; left:4vw; right:4vw; text-align:center; white-space:pre-line; }
+    #bar { bottom:4vw; left:50%; transform:translateX(-50%); white-space:nowrap; }
+    button { font:3.6vw monospace; padding:2.5vw 5vw; margin:0 1vw; }
   </style>
 </head>
 <body>
@@ -19,7 +18,7 @@
   <div id="bar" class="box"><button id="start" disabled>Start</button><button id="save">Save CSV</button></div>
 
   <a-scene embedded vr-mode-ui="enabled: false"
-    arjs="sourceType: webcam; debugUIEnabled: false; trackingMethod: best;"
+    arjs="sourceType: webcam; debugUIEnabled: false; trackingMethod: best; sourceWidth: 1280; sourceHeight: 960; displayWidth: 1280; displayHeight: 960;"
     renderer="antialias: true;">
     <a-nft id="marker" type="nft" url="https://kurup13.github.io/Arjs-LR/markers/nft/great-wave" emitevents="true" smooth="false"></a-nft>
     <a-entity camera></a-entity>
